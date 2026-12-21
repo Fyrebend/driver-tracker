@@ -1344,7 +1344,7 @@ function estTopups(mon = mondayOf(today())) {
   const real = a => db.shifts.some(t => isTopup(t) && t.app === a && (t.covers ? t.covers[0] <= sun && t.covers[1] >= mon : t.date >= mon && t.date <= sun));
   const out = { mon, mph, hour, mile, rows: [], total: 0, dd: 0, ue: 0, miss: per.dd.miss + per.ue.miss };
   Object.entries(per).filter(([, x]) => x.act > 0).forEach(([a, x]) => {
-    const L = learnedMph(a, hour, mile), m = L ? L.mph : mph; out.rows.mphNote = (out.rows.mphNote || []).concat(`${APP[a]} ${m} mi per active hr${L ? ` (learned from ${L.n} top-up${L.n === 1 ? "" : "s"})` : ""}`);
+    const L = learnedMph(a, hour, mile), m = L ? L.mph : mph; (out.mphs ||= {})[a] = m; // quietly uses what your real top-ups showed, else the usual guess
     const floor = x.act * hour + x.act * m * mile, logged = real(a), est = logged ? 0 : Math.max(0, floor - x.base);
     out.rows.push({ a, base: x.base, floor, est, logged }); out[a] = est; out.total += est;
   });
@@ -1354,7 +1354,7 @@ function renderMinPay() {
   const r = db.settings.minRule; if (!r) { $("minPay").innerHTML = ""; return; }
   const e = estTopups();
   $("minPay").innerHTML = e.rows.length ? `<table><tr><th>App</th><th>Pay (no tips)</th><th>Minimum</th><th>Est. top-up</th></tr>${e.rows.map(x => `<tr><td><span class="tag ${x.a}">${APP[x.a]}</span></td><td>${money(x.base)}</td><td>${money(x.floor)}</td><td><b>${x.logged ? "real one logged" : x.est > 0.004 ? money(x.est) : "none"}</b></td></tr>`).join("")}</table>
-    <p class="hint" style="margin:8px 0 0">Rough estimate for ${weekLabel(e.mon)} using ${PLACES[r.type]?.name || "your rule"}: ${money(e.hour)} per active hour + ${money(e.mile)} per mile, with engaged miles guessed from active time: ${(e.rows.mphNote || []).join(", ")}.${(e.rows.mphNote || []).some(t => t.includes("learned")) ? "" : " Logging a real top-up teaches it your actual engaged miles."} ${r.type === "ca" ? "Uber checks over 2 weeks, so its real top-up also depends on the other week. " : r.type === "sea" ? "Seattle also has a per-order minimum, which this doesn't include. " : ""}The apps calculate the real amount, and it can differ.${e.miss ? " Some entries this week have no active time, so they're left out." : ""}</p>`
+    <p class="hint" style="margin:8px 0 0">Rough estimate for ${weekLabel(e.mon)} using ${PLACES[r.type]?.name || "your rule"}: ${money(e.hour)} per active hour + ${money(e.mile)} per mile, with engaged miles guessed as active time × ${(m => new Set(Object.values(m)).size > 1 ? Object.entries(m).map(([a, v]) => `${v} (${APP[a]})`).join(" / ") : Object.values(m)[0] ?? e.mph)(e.mphs || {})} mi/hr. ${r.type === "ca" ? "Uber checks over 2 weeks, so its real top-up also depends on the other week. " : r.type === "sea" ? "Seattle also has a per-order minimum, which this doesn't include. " : ""}The apps calculate the real amount, and it can differ.${e.miss ? " Some entries this week have no active time, so they're left out." : ""}</p>`
     : `<p class="hint" style="margin:0">No shifts with active time logged this week yet.</p>`;
 }
 function renderStats() {

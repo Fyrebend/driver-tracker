@@ -404,7 +404,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 21: top-up estimate learns your engaged miles per active hour from real top-ups you log.";
+const LATEST_UPDATE = "Dec 21: top-up estimate uses engaged miles learned from your real top-ups, or your mph × time on deliveries until then.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -1332,6 +1332,12 @@ function learnedMph(a, hour, mile) {
   });
   return n ? { mph: Math.round(miles / act * 10) / 10, n } : null;
 }
+// Share of all your dash time spent on deliveries (same as the "on deliveries" stat, over everything logged)
+function deliveryShare() {
+  const full = groupsOf(db.shifts.filter(s => !isTopup(s))).filter(g => g.allAct && g.hours > 0);
+  const h = full.reduce((a, g) => a + g.hours, 0), act = full.reduce((a, g) => a + Math.min(g.act, g.hours), 0);
+  return h >= 1 ? Math.min(1, Math.max(0.3, act / h)) : null;
+}
 function estTopups(mon = mondayOf(today())) {
   const r = db.settings.minRule, sun = addDays(mon, 6);
   const wk = db.shifts.filter(s => !isTopup(s) && (s.weekStart ? s.weekStart <= sun && s.weekEnd >= mon : s.date >= mon && s.date <= sun));
@@ -1344,7 +1350,8 @@ function estTopups(mon = mondayOf(today())) {
   const real = a => db.shifts.some(t => isTopup(t) && t.app === a && (t.covers ? t.covers[0] <= sun && t.covers[1] >= mon : t.date >= mon && t.date <= sun));
   const out = { mon, mph, hour, mile, rows: [], total: 0, dd: 0, ue: 0, miss: per.dd.miss + per.ue.miss };
   Object.entries(per).filter(([, x]) => x.act > 0).forEach(([a, x]) => {
-    const L = learnedMph(a, hour, mile), m = L ? L.mph : mph; (out.mphs ||= {})[a] = m; // quietly uses what your real top-ups showed, else the usual guess
+    // Engaged miles per active hour: learned from your real top-ups, else your mph × the share of time on deliveries
+    const L = learnedMph(a, hour, mile), sh = deliveryShare(), m = L ? L.mph : sh ? Math.round(mph * sh * 10) / 10 : mph; (out.mphs ||= {})[a] = m; // quietly uses what your real top-ups showed, else the usual guess
     const floor = x.act * hour + x.act * m * mile, logged = real(a), est = logged ? 0 : Math.max(0, floor - x.base);
     out.rows.push({ a, base: x.base, floor, est, logged }); out[a] = est; out.total += est;
   });

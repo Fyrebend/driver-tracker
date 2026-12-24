@@ -404,7 +404,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 21: top-up estimate uses engaged miles learned from your real top-ups, or your mph × time on deliveries until then.";
+const LATEST_UPDATE = "Dec 23: start odometer no longer fills in from your last shift's end reading.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -471,19 +471,14 @@ function autoEstimate() {
   $("estHint").textContent = mileMode === "est" && !estTyped && mph > 0 ? `Filled in as hours × ${mph} mi/hr (${realMph() ? "your real average" : "your setting"}). Type over it if you know better.` : "";
 }
 
-// Pre-fill the start odometer from the last shift's end reading
-function lastEndOdo() {
-  const withOdo = db.shifts.filter(s => s.odoEnd != null).sort((a, b) => b.odoEnd - a.odoEnd);
-  return withOdo.length ? withOdo[0].odoEnd : null;
-}
 function resetForm() {
   editingId = null;
   $("formTitle").textContent = "Add a shift"; $("saveBtn").textContent = "Save shift"; $("cancelEdit").classList.add("hide");
   $("date").value = today(); ["hours", "pay", "tips", "active", "odoEnd", "estMiles", ...SPLIT].forEach(id => $(id).value = ""); showSplitTotal();
-  const last = lastEndOdo(), p = pendingStart();
-  $("odoStart").value = p ? (p.value ?? "") : last ?? "";
+  const p = pendingStart(); // start reading only from a waiting start photo; driving between shifts makes the last end reading wrong
+  $("odoStart").value = p ? (p.value ?? "") : "";
   showOdoPics(p ? { start: { ...p, time: new Date(p.time) } } : null);
-  $("odoHint").textContent = p ? `Start photo at ${clock(new Date(p.time))}.${p.value == null ? " Tap it to zoom in and type the number." : ""}` : last != null ? "Start filled in from your last shift's end reading. Change it if you drove in between." : "";
+  $("odoHint").textContent = p ? `Start photo at ${clock(new Date(p.time))}.${p.value == null ? " Tap it to zoom in and type the number." : ""}` : "";
   estTyped = false; pendingWeek = null; pendingRange = null; pendingTopup = null; setMileMode("odo"); $("formErr").classList.add("hide");
 }
 $("cancelEdit").onclick = closeAdd;

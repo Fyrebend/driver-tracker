@@ -1,6 +1,6 @@
 // Lets Driver Tracker install as an app and open offline.
 // Network first, so updates show up right away; the saved copy is used when there's no signal.
-const CACHE = "driver-tracker-v3";
+const CACHE = "driver-tracker-v4";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });

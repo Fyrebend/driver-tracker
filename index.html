@@ -404,7 +404,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 28: an Uber Eats screenshot with one day's bar stays a single day, even next to a week header screenshot.";
+const LATEST_UPDATE = "Dec 28: a DoorDash week screenshot with dashes on only one day saves as that day.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -691,6 +691,16 @@ function readShot(text, words, bar) {
   if (out.total != null && out.tips != null && out.tips > out.total + 0.005) out.tips = null; // a misread tip can't be more than the total
   // Total: the labeled total, else pay + tips, else the biggest dollar amount
   out.pay = out.total ?? (out.base != null && out.tips != null ? +(out.base + out.tips).toFixed(2) : (allAmts(text).length ? Math.max(...allAmts(text)) : null));
+  // DoorDash week view lists each dash ("Monday, Dec 28  $20.14"). If they're all on one day and add up to the week's total,
+  // this screenshot is really just that day, so save it as a day.
+  if (out.app === "dd" && out.weekStart && out.pay != null) {
+    const dashes = lines.map(l => l.match(new RegExp("^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\\s*" + mon + "\\s+\\$\\s?([\\d.,]+)", "i"))).filter(Boolean)
+      .map(m => ({ date: recentDate(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), +m[2]), amt: /\./.test(m[3]) ? +m[3].replace(/,/g, "") : +m[3].replace(/\D/g, "") / 100 })); // OCR can drop the decimal: "$2014" → $20.14
+    const sum = dashes.reduce((a, d) => a + d.amt, 0);
+    if (dashes.length && dashes.every(d => d.date === dashes[0].date) && Math.abs(sum - out.pay) < 0.02 && dashes[0].date >= out.weekStart && dashes[0].date <= out.weekEnd) {
+      out.date = dashes[0].date; out.dateGuessed = false; out.week = out.weekStart = out.weekEnd = null;
+    }
+  }
   return out;
 }
 // Which dates a top-up covers: DoorDash = that week; Uber = the 2 weeks before it (before the week, for a week screenshot)

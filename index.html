@@ -404,7 +404,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 23: start odometer no longer fills in from your last shift's end reading.";
+const LATEST_UPDATE = "Dec 28: an Uber Eats screenshot with one day's bar stays a single day, even next to a week header screenshot.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -642,6 +642,7 @@ function readShot(text, words, bar) {
     const near = nums.sort((a, b) => Math.abs((a.bbox.x0 + a.bbox.x1) / 2 - bar.x) - Math.abs((b.bbox.x0 + b.bbox.x1) / 2 - bar.x))[0];
     if (near && +near.text >= 1 && +near.text <= 31) {
       const day = +near.text, cx = (near.bbox.x0 + near.bbox.x1) / 2;
+      out.barDay = day; // one bar stands out, so this screenshot is about one day (also when only one day of the week was driven)
       const ref = out.weekStart || oneRef;
       if (ref) { // the "Dec 7 - Dec 14" header is showing: it gives the month, and this is one day, not the week
         const sm = +ref.slice(5, 7) - 1, sd = +ref.slice(8, 10);
@@ -1107,7 +1108,10 @@ $("shotFile").onchange = async e => {
       if (!isLow(low)) return;
       const top = [shots[i - 1], shots[i + 1]].find(t => t && isTop(t) && fits(t, low)) || shots.find(t => isTop(t) && t.headerDay && low.date && fits(t, low));
       if (!top) return;
-      low.date = top.date; low.dateGuessed = false; low.week = top.week; low.weekStart = top.weekStart; low.weekEnd = top.weekEnd;
+      if (low.barDay && top.weekStart && !top.headerDay) { // week header on top, but this one shows a single day's bar: keep it a day, in that week
+        const k = [...Array(7)].map((_, d) => addDays(top.weekStart, d)).find(d => +d.slice(8) === low.barDay);
+        if (k) low.date = k; low.dateGuessed = !k;
+      } else { low.date = top.date; low.dateGuessed = false; low.week = top.week; low.weekStart = top.weekStart; low.weekEnd = top.weekEnd; }
       if (low.hours == null) low.hours = top.hours; if (low.active == null) low.active = top.active;
       low.paired = true; top.paired = true; top.drop = true;
     });

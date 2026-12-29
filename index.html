@@ -404,7 +404,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 28: DoorDash weeks with no tips and one dash read correctly; the pay adjustment saves as a top-up for that week.";
+const LATEST_UPDATE = "Dec 28: a missing DoorDash top-up is flagged 2 days after the week ends instead of 8.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -1516,10 +1516,10 @@ function entryHtml(s, title) {
   </div>`;
 }
 // A week where the estimate says a top-up was likely owed, nothing is logged, and the payout should have shown up by now.
-// DoorDash pays the following week; Uber checks 2-week periods, so wait longer. Only with a minimum pay rule picked.
+// DoorDash posts within a couple of days; Uber checks 2-week periods, so wait longer. Only with a minimum pay rule picked.
 function missingTopups(mon) {
   if (!db.settings.minRule) return [];
-  const sun = addDays(mon, 6), wait = { dd: 8, ue: 15 };
+  const sun = addDays(mon, 6), wait = { dd: 2, ue: 15 }; // DoorDash posts the adjustment a day or two after the week ends
   // Yellow for 3 weeks after it was due (late payouts happen), then a quiet gray note. Nothing to tap.
   return estTopups(mon).rows.filter(r => !r.logged && r.est >= 1 && today() >= addDays(sun, wait[r.a]))
     .map(r => ({ a: r.a, est: r.est, old: today() >= addDays(sun, wait[r.a] + 21) }));

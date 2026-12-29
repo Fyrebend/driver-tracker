@@ -404,7 +404,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 28: a DoorDash week screenshot with dashes on only one day saves as that day.";
+const LATEST_UPDATE = "Dec 28: DoorDash weeks with no tips and one dash read correctly; the pay adjustment saves as a top-up for that week.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -690,6 +690,7 @@ function readShot(text, words, bar) {
   if (out.headerDay && out.total == null) { out.pay = null; out.tipWord = false; out.tips = null; return out; }
   if (out.total != null && out.tips != null && out.tips > out.total + 0.005) out.tips = null; // a misread tip can't be more than the total
   // Total: the labeled total, else pay + tips, else the biggest dollar amount
+  if (out.app === "dd" && out.tips == null && out.base != null && /doordash pay/i.test(text) && !/\btips?\b/i.test(text)) { out.tips = 0; out.tipWord = true; } // no tips that week: DoorDash leaves the tips line off
   out.pay = out.total ?? (out.base != null && out.tips != null ? +(out.base + out.tips).toFixed(2) : (allAmts(text).length ? Math.max(...allAmts(text)) : null));
   // DoorDash week view lists each dash ("Monday, Dec 28  $20.14"). If they're all on one day and add up to the week's total,
   // this screenshot is really just that day, so save it as a day.
@@ -697,14 +698,15 @@ function readShot(text, words, bar) {
     const dashes = lines.map(l => l.match(new RegExp("^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\\s*" + mon + "\\s+\\$\\s?([\\d.,]+)", "i"))).filter(Boolean)
       .map(m => ({ date: recentDate(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), +m[2]), amt: /\./.test(m[3]) ? +m[3].replace(/,/g, "") : +m[3].replace(/\D/g, "") / 100 })); // OCR can drop the decimal: "$2014" → $20.14
     const sum = dashes.reduce((a, d) => a + d.amt, 0);
-    if (dashes.length && dashes.every(d => d.date === dashes[0].date) && Math.abs(sum - out.pay) < 0.02 && dashes[0].date >= out.weekStart && dashes[0].date <= out.weekEnd) {
+    if (dashes.length && dashes.every(d => d.date === dashes[0].date) && Math.abs(sum - (out.pay - (out.prop22 || 0))) < 0.02 && dashes[0].date >= out.weekStart && dashes[0].date <= out.weekEnd) {
+      out.dashWeek = [out.weekStart, out.weekEnd]; // a top-up on this screen still covers the whole week
       out.date = dashes[0].date; out.dateGuessed = false; out.week = out.weekStart = out.weekEnd = null;
     }
   }
   return out;
 }
 // Which dates a top-up covers: DoorDash = that week; Uber = the 2 weeks before it (before the week, for a week screenshot)
-const topupCovers = x => x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : x.app !== "dd" && x.weekStart ? [addDays(x.weekStart, -14), addDays(x.weekStart, -1)] : null;
+const topupCovers = x => x.dashWeek ? x.dashWeek : x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : x.app !== "dd" && x.weekStart ? [addDays(x.weekStart, -14), addDays(x.weekStart, -1)] : null;
 // Put odometer readings into the form; a start with no end is kept as a waiting start reading
 function showOdoPics(pair) {
   const slots = [pair?.start && ["Start", pair.start], pair?.end && ["End", pair.end]];
@@ -1104,7 +1106,7 @@ $("shotFile").onchange = async e => {
         odos.push({ value, time, sure, img, hint }); // the photo stays in memory only while you confirm the number
       } else shots.push(one);
     }
-    const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, headerDay: false, week: null, weekStart: null, weekEnd: null, prop22: null };
+    const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, headerDay: false, week: null, weekStart: null, weekEnd: null, prop22: null, dashWeek: null };
       for (const one of list) for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot with a value wins
       return r; };
     if (odos.length) { msg("Check the odometer number on each photo…"); await askOdoNumbers(odos); }
@@ -1159,8 +1161,9 @@ $("shotFile").onchange = async e => {
       }
       pendingTopup = { date: r.date, amount: r.prop22, app: r.app || "ue", covers: topupCovers(r) };
       // DoorDash week whose days are already logged: just save the adjustment for that week
-      if (r.week && overlaps({ app: r.app, date: r.date, weekStart: r.weekStart, weekEnd: r.weekEnd }).length) {
-        if (confirm(`You've already logged days in ${r.week}. Save just the ${money(r.prop22)} pay adjustment and spread it over those days?`)) {
+      const dayLogged = r.dashWeek && db.shifts.some(o => !isTopup(o) && !o.weekStart && o.date === r.date && sameApp(r, o)); // that one day is already in History
+      if (dayLogged || (r.week && overlaps({ app: r.app, date: r.date, weekStart: r.weekStart, weekEnd: r.weekEnd }).length)) {
+        if (confirm(`You've already logged ${r.week ? "days in " + r.week : shortDate(r.date)}. Save just the ${money(r.prop22)} pay adjustment and spread it over those days?`)) {
           const ok = addTopup(makeTopup(r.date, r.prop22, 0, pendingTopup.app, pendingTopup.covers)); save(); renderLast();
           finishAdd(ok ? `Saved ${money(r.prop22)} top-up for ${r.week}` : "That top-up is already logged");
         } else { closeAdd(); toast("Not saved"); }

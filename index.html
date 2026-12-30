@@ -404,7 +404,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 28: a missing DoorDash top-up is flagged 2 days after the week ends instead of 8.";
+const LATEST_UPDATE = "Dec 29: adding one app's screenshot for a day where the other app is already saved offers to combine them into one shift, keeping its odometer readings.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -1170,6 +1170,17 @@ $("shotFile").onchange = async e => {
         pendingTopup = null; return;
       }
       r.pay = rest;
+    }
+    // The other app's shift for the same day is already saved (you ran both at once): offer to add this one to it,
+    // so it becomes one combined shift that keeps those odometer readings instead of asking for them again
+    const other = !r.week && r.date && (r.app === "dd" || r.app === "ue") && !editingId
+      ? db.shifts.find(o => !isTopup(o) && !o.weekStart && !o.split && o.app !== "both" && o.app !== r.app && o.date === r.date) : null;
+    if (other && overlapOn() && confirm(`You already saved a ${APP[other.app]} shift for ${shortDate(r.date)}. Add this ${APP[r.app]} screenshot to it as one shift? It keeps that shift's ${other.est ? "miles" : "odometer readings"}.`)) {
+      const keep = pendingTopup; startEdit(other.id); pendingTopup = keep;
+      const mine = { pay: r.pay, tips: r.tips, active: r.active, hours: r.hours, date: r.date, tipWord: r.tipWord };
+      const theirs = { pay: other.pay, tips: other.tips, active: other.active, hours: other.hours, date: other.date, tipWord: true };
+      fillSplit(r.app === "dd" ? mine : theirs, r.app === "dd" ? theirs : mine, true, true, msg, warn, pair);
+      return;
     }
     const found = [], warns = [];
     if (r.app) { setApp(r.app); found.push(APP[r.app]); }
